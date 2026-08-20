@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/folder_overlay_scrim"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/folder_scrim_background"
+    android:clickable="true"
+    android:focusable="true">
+
+    <LinearLayout
+        android:id="@+id/folder_card_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginHorizontal="@dimen/folder_modal_margin_horizontal"
+        android:background="@drawable/bg_folder_modal"
+        android:elevation="@dimen/folder_modal_elevation"
+        android:orientation="vertical"
+        android:padding="@dimen/folder_modal_padding"
+        android:clickable="true"
+        android:focusable="true">
+
+        <EditText
+            android:id="@+id/folder_title_edit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/folder_modal_title_margin_bottom"
+            android:background="@null"
+            android:gravity="center"
+            android:hint="@string/folder_hint_name"
+            android:textColorHint="#88FFFFFF"
+            android:imeOptions="actionDone"
+            android:inputType="textCapWords"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:textColor="@color/folder_modal_title_color"
+            android:textSize="@dimen/folder_modal_title_text_size"
+            android:textStyle="bold" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/folder_items_grid"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:nestedScrollingEnabled="false"
+            android:overScrollMode="never" />
+
+    </LinearLayout>
+
+</FrameLayout>

@@ -1,0 +1,166 @@
+package com.silauncer.cepat.launcher
+
+import android.os.Bundle
+import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.silauncer.cepat.R
+import com.silauncer.cepat.apps.AppActionHandler
+import com.silauncer.cepat.apps.AppChangeReceiver
+import com.silauncer.cepat.apps.AppDataSource
+import com.silauncer.cepat.apps.AppStateHolder
+import com.silauncer.cepat.cache.IconLoader
+import com.silauncer.cepat.folder.Folder
+import com.silauncer.cepat.folder.FolderInfo
+import com.silauncer.cepat.home.AppAdapter
+import com.silauncer.cepat.home.OverScroll
+import com.silauncer.cepat.storage.LauncherPreferences
+import kotlinx.coroutines.launch
+
+class LauncherActivity : AppCompatActivity() {
+
+    private lateinit var recyclerView: RecyclerView
+    private lateinit var adapter: AppAdapter
+    private lateinit var prefs: LauncherPreferences
+    private lateinit var appChangeReceiver: AppChangeReceiver
+    
+    private lateinit var appController: LauncherAppController
+    private lateinit var actionHandler: AppActionHandler
+    private lateinit var dragHandler: GridDragAndDropHandler
+    
+    private var activeFolder: Folder? = null
+    private var isLoaded = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_launcher)
+        
+        prefs = LauncherPreferences()
+        val appDataSource = AppDataSource(applicationContext)
+        val appStateHolder = AppStateHolder()
+        
+        appController = LauncherAppController(appDataSource, appStateHolder, prefs)
+        actionHandler = AppActionHandler(this)
+
+        recyclerView = findViewById(R.id.app_grid)
+        recyclerView.layoutManager = GridLayoutManager(this, prefs.gridColumns)
+        OverScroll.setup(recyclerView)
+
+        val iconSizePx = (prefs.iconSize * resources.displayMetrics.density).toInt()
+        val spacingPx = (prefs.iconSpacing * resources.displayMetrics.density).toInt()
+        
+        adapter = AppAdapter(
+            coroutineScope = lifecycleScope,
+            iconSizePx = iconSizePx,
+            showAppLabel = prefs.showAppLabel,
+            labelSizeSp = prefs.labelSize,
+            iconSpacingPx = spacingPx,
+            gridRows = prefs.gridRows,
+            onClick = { app ->
+                if (app.packageName == applicationContext.packageName) {
+                    try {
+                        startActivity(android.content.Intent(this, com.silauncer.cepat.settings.SettingsActivity::class.java))
+                    } catch (e: Exception) {
+                        android.util.Log.e("SILAUNCER", "CRASH: " + e.message, e)
+                    }
+                } else {
+                    actionHandler.launchApp(app)
+                }
+            },
+            onFolderClick = { folderInfo ->
+                openFolderModal(folderInfo)
+            }
+        )
+        recyclerView.adapter = adapter
+        
+        dragHandler = GridDragAndDropHandler(
+            context = this,
+            recyclerView = recyclerView,
+            adapter = adapter,
+            appController = appController,
+            actionHandler = actionHandler,
+            coroutineScope = lifecycleScope
+        )
+        
+        appChangeReceiver = AppChangeReceiver { action, packageName, replacing ->
+            lifecycleScope.launch {
+                val changed = appController.handlePackageEvent(action, packageName, replacing)
+                if (changed) {
+                    refreshAppsUI()
+                }
+            }
+        }
+        appChangeReceiver.register(this)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (activeFolder?.isOpen == true) {
+                    activeFolder?.close()
+                }
+                // Do nothing else on back button as this is a launcher
+            }
+        })
+
+        loadAppsInitialUI()
+    }
+
+    private fun openFolderModal(folderInfo: FolderInfo) {
+        val rootView = findViewById<android.view.ViewGroup>(android.R.id.content)
+        val folder = Folder(this)
+        activeFolder = folder
+        val iconLoader = IconLoader(lifecycleScope)
+        folder.show(
+            parent = rootView,
+            info = folderInfo,
+            loader = iconLoader,
+            onAppClick = { app ->
+                actionHandler.launchApp(app)
+            },
+            onDragOut = { app, info, rawX, rawY ->
+                dragHandler.handleDragOutFromFolder(app, info, rawX, rawY)
+            },
+            onClose = {
+                activeFolder = null
+            }
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (recyclerView.layoutManager is GridLayoutManager) {
+            val currentColumns = (recyclerView.layoutManager as GridLayoutManager).spanCount
+            if (currentColumns != prefs.gridColumns) {
+                recyclerView.layoutManager = GridLayoutManager(this, prefs.gridColumns)
+            }
+        }
+        val currentIconSizePx = (prefs.iconSize * resources.displayMetrics.density).toInt()
+        val currentSpacingPx = (prefs.iconSpacing * resources.displayMetrics.density).toInt()
+        adapter.updateConfig(currentIconSizePx, prefs.showAppLabel, prefs.labelSize, currentSpacingPx, prefs.gridRows)
+        
+        if (isLoaded) {
+            refreshAppsUI()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        appChangeReceiver.unregister(this)
+    }
+
+    private fun loadAppsInitialUI() {
+        lifecycleScope.launch {
+            val sortedApps = appController.loadAppsInitial()
+            adapter.submitList(sortedApps)
+            isLoaded = true
+        }
+    }
+    
+    private fun refreshAppsUI() {
+        lifecycleScope.launch {
+            val sortedApps = appController.refreshApps()
+            adapter.submitList(sortedApps)
+        }
+    }
+}

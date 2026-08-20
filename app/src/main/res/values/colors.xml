@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="folder_preview_background">#33FFFFFF</color>
+    <color name="folder_preview_stroke">#22FFFFFF</color>
+    <color name="folder_scrim_background">#99000000</color>
+    <color name="folder_modal_background">#EE1E1E1E</color>
+    <color name="folder_modal_stroke">#33FFFFFF</color>
+    <color name="folder_modal_title_color">#FFFFFFFF</color>
+</resources>
